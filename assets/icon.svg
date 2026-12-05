@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="פיצוח">
+  <rect width="512" height="512" rx="116" fill="#2D6A5B"/>
+  <rect x="34" y="34" width="444" height="444" rx="88" fill="none" stroke="#FAF7F2" stroke-opacity="0.16" stroke-width="6"/>
+  <!-- Minimalist geometric 4-step ascending blocks + warm insight spark -->
+  <rect x="116" y="308" width="56" height="84" rx="14" fill="#FAF7F2" fill-opacity="0.55"/>
+  <rect x="190" y="254" width="56" height="138" rx="14" fill="#FAF7F2" fill-opacity="0.75"/>
+  <rect x="264" y="198" width="56" height="194" rx="14" fill="#FAF7F2" fill-opacity="0.92"/>
+  <rect x="338" y="138" width="56" height="254" rx="14" fill="#FAF7F2"/>
+  <!-- Insight spark above highest step -->
+  <circle cx="366" cy="96" r="24" fill="#E69A73"/>
+  <circle cx="144" cy="264" r="10" fill="#E69A73" fill-opacity="0.85"/>
+</svg>
