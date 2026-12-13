@@ -1,4 +1,4 @@
-import { LEVELS, CATEGORIES, getCategoryLabel, getLevelById } from '../data/levels.js';
+import { TRACKS, LEVELS, CATEGORIES, getCategoryLabel, getLevelById, getLevelsByTrack } from '../data/levels.js';
 import { QUESTIONS, getQuestionsByLevel } from '../data/questions.js';
 import { icon } from '../components/icons.js';
 
@@ -10,10 +10,13 @@ const STATUS_FILTERS = [
   { id: 'lab', label: 'עם מעבדה אינטראקטיבית' },
 ];
 
+const THINKING_CAT_IDS = new Set(['all', 'logic', 'probability', 'strategy', 'algorithmic', 'invariants', 'estimation']);
+
 export function renderHomeView(
   container,
   {
     store,
+    activeTrack,
     activeLevel,
     activeCategory,
     activeStatus,
@@ -33,7 +36,13 @@ export function renderHomeView(
   const dailyQ = store.getDailyQuestion(QUESTIONS);
   const recommended = store.getRecommendedNext(QUESTIONS);
   const dailyLevel = getLevelById(dailyQ.level);
-  const unlockedLevelsCount = LEVELS.filter((lvl) => store.isLevelUnlocked(lvl.id, QUESTIONS)).length;
+
+  const thinkingQuestions = QUESTIONS.filter((q) => q.level <= 5);
+  const seQuestions = QUESTIONS.filter((q) => q.level >= 6);
+  const thinkingSolved = thinkingQuestions.filter((q) => store.getQuestionProgress(q.id).status === 'solved').length;
+  const seSolved = seQuestions.filter((q) => store.getQuestionProgress(q.id).status === 'solved').length;
+
+  const trackLevels = getLevelsByTrack(activeTrack);
 
   const reviewHtml =
     reviewList.length > 0
@@ -59,29 +68,58 @@ export function renderHomeView(
     `
       : '';
 
-  const levelRailHtml = LEVELS.map((lvl) => {
-    const lvlQs = getQuestionsByLevel(lvl.id);
-    const solvedInLevel = store.getSolvedCountForLevel(lvl.id, QUESTIONS);
-    const isUnlocked = store.isLevelUnlocked(lvl.id, QUESTIONS);
-    const isSelected = activeLevel === lvl.id;
+  const trackSwitcherHtml = TRACKS.map((tr) => {
+    const isThinking = tr.id === 'thinking';
+    const solved = isThinking ? thinkingSolved : seSolved;
+    const count = isThinking ? thinkingQuestions.length : seQuestions.length;
+    const isActive = activeTrack === tr.id;
     return `
       <button
         type="button"
-        class="level-tab-btn ${isSelected ? 'active' : ''} ${!isUnlocked ? 'is-locked' : ''}"
-        data-level-tab="${lvl.id}"
-        style="--tab-accent: ${lvl.colorVar}; --tab-soft: ${lvl.softVar};"
+        class="track-card-btn ${isActive ? 'active' : ''}"
+        data-track="${tr.id}"
+        aria-pressed="${isActive}"
       >
-        <span class="level-tab-top">
-          <span class="level-tab-badge">${lvl.badge}</span>
-          ${isUnlocked ? `<span class="level-tab-count mono">${solvedInLevel}/${lvlQs.length}</span>` : icon('lock', 'icon icon-sm')}
-        </span>
-        <span class="level-tab-name">${lvl.title}</span>
+        <div class="track-card-head">
+          <strong>${tr.title}</strong>
+          <span class="badge-pill ${isActive ? 'is-accent' : ''} mono">${solved}/${count}</span>
+        </div>
+        <span class="track-card-desc">${tr.description}</span>
       </button>
     `;
   }).join('');
 
-  const categoryHtml = CATEGORIES.map(
-    (cat) => `
+  const levelRailHtml = trackLevels
+    .map((lvl) => {
+      const lvlQs = getQuestionsByLevel(lvl.id);
+      const solvedInLevel = store.getSolvedCountForLevel(lvl.id, QUESTIONS);
+      const isUnlocked = store.isLevelUnlocked(lvl.id, QUESTIONS);
+      const isSelected = activeLevel === lvl.id;
+      return `
+        <button
+          type="button"
+          class="level-tab-btn ${isSelected ? 'active' : ''} ${!isUnlocked ? 'is-locked' : ''}"
+          data-level-tab="${lvl.id}"
+          style="--tab-accent: ${lvl.colorVar}; --tab-soft: ${lvl.softVar};"
+        >
+          <span class="level-tab-top">
+            <span class="level-tab-badge">${lvl.badge}</span>
+            ${isUnlocked ? `<span class="level-tab-count mono">${solvedInLevel}/${lvlQs.length}</span>` : icon('lock', 'icon icon-sm')}
+          </span>
+          <span class="level-tab-name">${lvl.title}</span>
+        </button>
+      `;
+    })
+    .join('');
+
+  const visibleCategories =
+    activeTrack === 'thinking'
+      ? CATEGORIES.filter((c) => THINKING_CAT_IDS.has(c.id))
+      : [];
+
+  const categoryHtml = visibleCategories
+    .map(
+      (cat) => `
       <button
         type="button"
         class="filter-chip ${activeCategory === cat.id ? 'active' : ''}"
@@ -90,7 +128,8 @@ export function renderHomeView(
         ${cat.label}
       </button>
     `
-  ).join('');
+    )
+    .join('');
 
   const statusHtml = STATUS_FILTERS.map(
     (st) => `
@@ -104,8 +143,10 @@ export function renderHomeView(
     `
   ).join('');
 
-  function matchesFilters(q) {
-    if (activeCategory !== 'all' && q.category !== activeCategory) return false;
+  function matchesFilters(q, isGlobalSearch) {
+    if (!isGlobalSearch && activeTrack === 'thinking' && activeCategory !== 'all' && q.category !== activeCategory) {
+      return false;
+    }
     const qp = store.getQuestionProgress(q.id);
     if (activeStatus === 'unsolved' && qp.status === 'solved') return false;
     if (activeStatus === 'solved' && qp.status !== 'solved') return false;
@@ -120,7 +161,7 @@ export function renderHomeView(
     return true;
   }
 
-  function renderCard(q, isUnlocked, totalInLevel) {
+  function renderCard(q, isUnlocked, totalInLevel, isGlobalSearch) {
     const qp = store.getQuestionProgress(q.id);
     let statusClass = '';
     let statusIcon = '';
@@ -157,7 +198,7 @@ export function renderHomeView(
         <div>
           <div class="q-card-top">
             <div>
-              <span class="q-card-num">${activeLevel === 'all' || (searchQuery || '').trim() ? `${lvl.badge} · ` : ''}שאלה ${q.order} מתוך ${totalInLevel}</span>
+              <span class="q-card-num">${activeLevel === 'all' || isGlobalSearch ? `${lvl.badge} · ` : ''}שאלה ${q.order} מתוך ${totalInLevel}</span>
               <h3 class="q-card-title">${q.title}</h3>
             </div>
             ${statusIcon}
@@ -178,21 +219,23 @@ export function renderHomeView(
   }
 
   function buildResultsHtml() {
-    const isGlobalSearch = Boolean((searchQuery || '').trim()) || activeLevel === 'all';
+    const isGlobalSearch = Boolean((searchQuery || '').trim());
     const levelsToRender = isGlobalSearch
       ? LEVELS
-      : [LEVELS.find((l) => l.id === activeLevel) || LEVELS[0]];
+      : activeLevel === 'all'
+        ? trackLevels
+        : [trackLevels.find((l) => l.id === activeLevel) || trackLevels[0]];
 
     const sections = levelsToRender
       .map((lvl) => {
         const allLevelQs = getQuestionsByLevel(lvl.id);
-        const filtered = allLevelQs.filter(matchesFilters);
-        if (isGlobalSearch && filtered.length === 0) return '';
+        const filtered = allLevelQs.filter((q) => matchesFilters(q, isGlobalSearch));
+        if ((isGlobalSearch || activeLevel === 'all') && filtered.length === 0) return '';
 
         const solvedInLevel = store.getSolvedCountForLevel(lvl.id, QUESTIONS);
         const isUnlocked = store.isLevelUnlocked(lvl.id, QUESTIONS);
-        const prevSolved = lvl.id > 1 ? store.getSolvedCountForLevel(lvl.id - 1, QUESTIONS) : 0;
-        const remainingToUnlock = Math.max(0, lvl.requiredPrevSolved - prevSolved);
+        const prevSolved = lvl.id > 1 && lvl.requiredPrevSolved ? store.getSolvedCountForLevel(lvl.id - 1, QUESTIONS) : 0;
+        const remainingToUnlock = Math.max(0, (lvl.requiredPrevSolved || 0) - prevSolved);
         const lvlPct = Math.round((solvedInLevel / allLevelQs.length) * 100);
 
         return `
@@ -235,10 +278,10 @@ export function renderHomeView(
             ${
               filtered.length > 0
                 ? `<div class="questions-grid">${filtered
-                    .map((q) => renderCard(q, isUnlocked, allLevelQs.length))
+                    .map((q) => renderCard(q, isUnlocked, allLevelQs.length, isGlobalSearch))
                     .join('')}</div>`
                 : `<div class="empty-filter-box">
-                    <p>אין שאלות תואמות לסינון הנוכחי ברמה זו.</p>
+                    <p>אין שאלות תואמות לסינון הנוכחי בפרק זה.</p>
                     <button type="button" class="btn btn-subtle btn-sm" data-clear-filters>נקה סינון</button>
                   </div>`
             }
@@ -258,6 +301,8 @@ export function renderHomeView(
     }
     return sections;
   }
+
+  const trackTotalCount = activeTrack === 'thinking' ? thinkingQuestions.length : seQuestions.length;
 
   container.innerHTML = `
     <section class="hero-grid" aria-label="שאלת היום ומצב ההתקדמות">
@@ -298,7 +343,7 @@ export function renderHomeView(
       <aside class="summary-card" aria-label="סיכום ההתקדמות שלך">
         <div>
           <div class="summary-top">
-            <span class="summary-label">התקדמות במסלול המלא</span>
+            <span class="summary-label">התקדמות כוללת באתר</span>
             <span class="badge-pill is-accent mono">${pctTotal}%</span>
           </div>
           <div class="summary-big mono">${totalSolved} <span>/ ${totalQuestions} שאלות</span></div>
@@ -312,8 +357,8 @@ export function renderHomeView(
             <span class="mini-stat-val">${streak} ${streak === 1 ? 'יום' : 'ימים'} ${practicedToday ? '✓' : ''}</span>
           </div>
           <div class="mini-stat">
-            <span class="mini-stat-label">רמות פתוחות</span>
-            <span class="mini-stat-val">${unlockedLevelsCount} מתוך ${LEVELS.length}</span>
+            <span class="mini-stat-label">חשיבה · הנדסת תוכנה</span>
+            <span class="mini-stat-val mono">${thinkingSolved}/100 · ${seSolved}/30</span>
           </div>
         </div>
       </aside>
@@ -323,19 +368,29 @@ export function renderHomeView(
 
     <div class="roadmap-controls">
       <div class="roadmap-head-row">
-        <h2 class="section-heading">מסלול 100 השאלות ב-5 רמות</h2>
-        <label class="toggle-label">
-          <input
-            type="checkbox"
-            class="toggle-switch"
-            id="free-explore-toggle"
-            ${state.freeExplore ? 'checked' : ''}
-          />
-          <span>פתיחה חופשית של כל הרמות</span>
-        </label>
+        <h2 class="section-heading">בחר מסלול אימון</h2>
+        ${
+          activeTrack === 'thinking'
+            ? `
+          <label class="toggle-label">
+            <input
+              type="checkbox"
+              class="toggle-switch"
+              id="free-explore-toggle"
+              ${state.freeExplore ? 'checked' : ''}
+            />
+            <span>פתיחה חופשית של כל 5 הרמות</span>
+          </label>
+        `
+            : `<span class="badge-pill is-accent">כל 3 פרקי הנדסת התוכנה פתוחים לתרגול חופשי</span>`
+        }
       </div>
 
-      <div class="level-rail" role="tablist" aria-label="בחירת רמת קושי">
+      <div class="track-switcher" role="tablist" aria-label="בחירת מסלול">
+        ${trackSwitcherHtml}
+      </div>
+
+      <div class="level-rail ${activeTrack === 'se' ? 'is-se-rail' : ''}" role="tablist" aria-label="בחירת רמה או פרק">
         ${levelRailHtml}
         <button
           type="button"
@@ -344,9 +399,9 @@ export function renderHomeView(
         >
           <span class="level-tab-top">
             <span class="level-tab-badge">הכל</span>
-            <span class="level-tab-count mono">${totalQuestions}</span>
+            <span class="level-tab-count mono">${trackTotalCount}</span>
           </span>
-          <span class="level-tab-name">כל 5 הרמות</span>
+          <span class="level-tab-name">${activeTrack === 'thinking' ? 'כל 5 הרמות' : 'כל 30 השאלות'}</span>
         </button>
       </div>
 
@@ -357,15 +412,17 @@ export function renderHomeView(
             type="search"
             id="roadmap-search-input"
             class="search-input"
-            placeholder="חיפוש חופשי בכל 100 השאלות (למשל: ביצים, הסתברות, מטבעות, גרף...)"
+            placeholder="חיפוש חופשי בכל 130 השאלות (למשל: Deadlock, TCP, ביצים, vtable, B-Tree...)"
             value="${(searchQuery || '').replace(/"/g, '&quot;')}"
             aria-label="חיפוש שאלות"
           />
         </div>
 
-        <div class="filter-bar" role="tablist" aria-label="סינון לפי תחום">
-          ${categoryHtml}
-        </div>
+        ${
+          categoryHtml
+            ? `<div class="filter-bar" role="tablist" aria-label="סינון לפי תחום">${categoryHtml}</div>`
+            : ''
+        }
 
         <div class="status-filter-bar" role="tablist" aria-label="סינון לפי סטטוס">
           ${statusHtml}
@@ -398,12 +455,21 @@ export function renderHomeView(
     });
   }
 
-  // Hero & review links
   container.querySelectorAll('.hero-grid [data-open-q], .review-strip [data-open-q]').forEach((btn) => {
     btn.addEventListener('click', () => onOpenQuestion(btn.dataset.openQ));
   });
 
-  // Level rail tabs
+  container.querySelectorAll('[data-track]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextTrack = btn.dataset.track;
+      onUpdateFilter({
+        track: nextTrack,
+        level: nextTrack === 'se' ? 6 : 1,
+        category: 'all',
+      });
+    });
+  });
+
   container.querySelectorAll('[data-level-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const val = btn.dataset.levelTab === 'all' ? 'all' : Number(btn.dataset.levelTab);
@@ -411,7 +477,6 @@ export function renderHomeView(
     });
   });
 
-  // Category & status chips
   container.querySelectorAll('[data-category]').forEach((btn) => {
     btn.addEventListener('click', () => onUpdateFilter({ category: btn.dataset.category }));
   });
@@ -420,7 +485,6 @@ export function renderHomeView(
     btn.addEventListener('click', () => onUpdateFilter({ status: btn.dataset.status }));
   });
 
-  // Live search without losing input focus
   const searchEl = container.querySelector('#roadmap-search-input');
   if (searchEl) {
     searchEl.addEventListener('input', (e) => {
@@ -434,7 +498,6 @@ export function renderHomeView(
     });
   }
 
-  // Free explore toggle
   const freeToggle = container.querySelector('#free-explore-toggle');
   if (freeToggle) {
     freeToggle.addEventListener('change', (e) => {

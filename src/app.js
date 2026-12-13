@@ -10,6 +10,7 @@ const appRoot = document.getElementById('app');
 const modalRoot = document.getElementById('modal-root');
 const toastRoot = document.getElementById('toast-root');
 
+let activeTrack = 'thinking';
 let activeLevel = 1;
 let activeCategory = 'all';
 let activeStatus = 'all';
@@ -191,11 +192,13 @@ function renderCurrentView() {
   } else {
     renderHomeView(viewRoot, {
       store,
+      activeTrack,
       activeLevel,
       activeCategory,
       activeStatus,
       searchQuery,
       onUpdateFilter: (patch) => {
+        if (patch.track !== undefined) activeTrack = patch.track;
         if (patch.level !== undefined) activeLevel = patch.level;
         if (patch.category !== undefined) activeCategory = patch.category;
         if (patch.status !== undefined) activeStatus = patch.status;
@@ -219,11 +222,13 @@ store.subscribe(() => {
     if (viewRoot) {
       renderHomeView(viewRoot, {
         store,
+        activeTrack,
         activeLevel,
         activeCategory,
         activeStatus,
         searchQuery,
         onUpdateFilter: (patch) => {
+          if (patch.track !== undefined) activeTrack = patch.track;
           if (patch.level !== undefined) activeLevel = patch.level;
           if (patch.category !== undefined) activeCategory = patch.category;
           if (patch.status !== undefined) activeStatus = patch.status;

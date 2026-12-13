@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pitzuach-v3';
+const CACHE_NAME = 'pitzuach-v4';
 const APP_SHELL = [
   './',
   './index.html',
@@ -19,6 +19,9 @@ const APP_SHELL = [
   './src/data/questions-level3.js',
   './src/data/questions-level4.js',
   './src/data/questions-level5.js',
+  './src/data/questions-se-os.js',
+  './src/data/questions-se-oop.js',
+  './src/data/questions-se-netsec.js',
   './src/components/icons.js',
   './src/components/diagrams.js',
   './src/components/qrcode.js',

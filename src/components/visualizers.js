@@ -30,6 +30,12 @@ export function mountVisualizer(container, visualizerId) {
     case 'poisoned-wine-binary':
       mountBinaryWineVisualizer(container);
       break;
+    case 'deadlock-sim':
+      mountDeadlockVisualizer(container);
+      break;
+    case 'tcp-handshake':
+      mountTcpHandshakeVisualizer(container);
+      break;
     default:
       container.innerHTML = '';
   }
@@ -1217,6 +1223,291 @@ function mountBinaryWineVisualizer(container) {
 
     container.querySelector('#wine-rand')?.addEventListener('click', () => {
       bottle = 1 + Math.floor(Math.random() * 1000);
+      render();
+    });
+  }
+
+  render();
+}
+
+
+/* ============================================================================
+   9. Deadlock & Lock Ordering Interactive Simulator
+   ============================================================================ */
+function mountDeadlockVisualizer(container) {
+  let lockOrdering = false;
+  let state = freshDeadlock();
+
+  function freshDeadlock() {
+    return {
+      locks: { A: null, B: null },
+      t1: { step: 0, waitingFor: null, done: false },
+      t2: { step: 0, waitingFor: null, done: false },
+      log: [],
+    };
+  }
+
+  function orderFor(tid) {
+    if (lockOrdering) return ['A', 'B'];
+    return tid === 'T1' ? ['A', 'B'] : ['B', 'A'];
+  }
+
+  function advance(tid) {
+    const t = tid === 'T1' ? state.t1 : state.t2;
+    if (t.done) return;
+    const [first, second] = orderFor(tid);
+
+    if (t.step === 0) {
+      if (state.locks[first] === null) {
+        state.locks[first] = tid;
+        t.step = 1;
+        t.waitingFor = null;
+        state.log.push(`${tid} תפס את מנעול ${first}`);
+      } else {
+        t.waitingFor = first;
+        state.log.push(`${tid} נחסם וממתין למנעול ${first} (מוחזק בידי ${state.locks[first]})`);
+      }
+    } else if (t.step === 1) {
+      if (state.locks[second] === null) {
+        state.locks[second] = tid;
+        t.step = 2;
+        t.waitingFor = null;
+        state.log.push(`${tid} תפס גם את מנעול ${second} ונכנס לקטע הקריטי!`);
+      } else {
+        t.waitingFor = second;
+        state.log.push(`${tid} ממתין למנעול ${second} (מוחזק בידי ${state.locks[second]})`);
+      }
+    } else if (t.step === 2) {
+      state.locks[second] = null;
+      state.locks[first] = null;
+      t.step = 3;
+      t.done = true;
+      t.waitingFor = null;
+      state.log.push(`${tid} סיים ושחרר את שני המנעולים (${first}, ${second}) ✓`);
+    }
+    render();
+  }
+
+  function render() {
+    const isDeadlock =
+      state.t1.waitingFor &&
+      state.t2.waitingFor &&
+      state.locks[state.t1.waitingFor] === 'T2' &&
+      state.locks[state.t2.waitingFor] === 'T1';
+    const bothDone = state.t1.done && state.t2.done;
+
+    const describeThread = (tid, t) => {
+      const [f, s] = orderFor(tid);
+      if (t.done) return 'הסתיים בהצלחה ✓';
+      if (t.waitingFor) return `חסום — ממתין למנעול ${t.waitingFor}`;
+      if (t.step === 0) return `השלב הבא: נעל את ${f}`;
+      if (t.step === 1) return `מחזיק ב-${f} ← הבא: נעל את ${s}`;
+      return `מחזיק ב-${f} ו-${s} ← שחרר וסיים`;
+    };
+
+    let banner = lockOrdering
+      ? 'מצב Lock Ordering פעיל: שני התהליכונים נועלים תמיד A ואז B — נסה לגרום לקיפאון ותראה שאי אפשר!'
+      : 'מצב לא מסודר: T1 נועל A→B, ואילו T2 נועל B→A. הרץ צעד אחד ב-T1 ואז צעד אחד ב-T2 כדי לייצר Deadlock!';
+    let bannerCls = '';
+    if (isDeadlock) {
+      banner = 'DEADLOCK! T1 מחזיק ב-A ומחכה ל-B, ו-T2 מחזיק ב-B ומחכה ל-A — מעגל המתנה אינסופי!';
+      bannerCls = 'is-err';
+    } else if (bothDone) {
+      banner = 'שני התהליכונים סיימו את עבודתם בבטחה ללא Deadlock!';
+      bannerCls = 'is-ok';
+    }
+
+    container.innerHTML = `
+      <div class="viz-card">
+        <div class="viz-header">
+          <div class="viz-title-wrap">
+            ${icon('lab', 'icon icon-sm')}
+            <div>
+              <h4 class="viz-title">סימולטור Deadlock ו-Lock Ordering</h4>
+              <p class="viz-subtitle">שלוט בתזמון של שני תהליכונים כדי לראות מתי נוצר מעגל נעילות ואיך סדר קבוע מונע אותו</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="viz-tabs">
+          <button type="button" class="viz-tab ${!lockOrdering ? 'active' : ''}" id="dl-mode-unsafe">ללא סדר קבוע (T1: A→B, T2: B→A)</button>
+          <button type="button" class="viz-tab ${lockOrdering ? 'active' : ''}" id="dl-mode-safe">עם Lock Ordering (שניהם: A→B)</button>
+        </div>
+
+        <p class="viz-status-banner ${bannerCls}">${banner}</p>
+
+        <div class="viz-stats-grid">
+          <div class="viz-stat ${state.t1.waitingFor ? '' : state.t1.done ? 'is-highlight' : ''}">
+            <span class="viz-stat-label">Thread 1 (${orderFor('T1').join(' → ')})</span>
+            <strong class="viz-stat-small">${describeThread('T1', state.t1)}</strong>
+          </div>
+          <div class="viz-stat ${state.t2.waitingFor ? '' : state.t2.done ? 'is-highlight' : ''}">
+            <span class="viz-stat-label">Thread 2 (${orderFor('T2').join(' → ')})</span>
+            <strong class="viz-stat-small">${describeThread('T2', state.t2)}</strong>
+          </div>
+          <div class="viz-stat">
+            <span class="viz-stat-label">מצב המנעולים</span>
+            <strong class="viz-stat-small mono">A: ${state.locks.A || 'פנוי'} · B: ${state.locks.B || 'פנוי'}</strong>
+          </div>
+        </div>
+
+        <div class="viz-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="dl-step-t1" ${state.t1.done || isDeadlock ? 'disabled' : ''}>
+            הרץ צעד ב-T1
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" id="dl-step-t2" ${state.t2.done || isDeadlock ? 'disabled' : ''}>
+            הרץ צעד ב-T2
+          </button>
+          <button type="button" class="btn btn-subtle btn-sm" id="dl-reset">אפס סימולציה</button>
+        </div>
+
+        ${
+          state.log.length
+            ? `<div class="scale-history">${state.log
+                .slice(-5)
+                .map((l) => `<div class="scale-history-row"><span>${l}</span></div>`)
+                .join('')}</div>`
+            : ''
+        }
+      </div>
+    `;
+
+    container.querySelector('#dl-mode-unsafe')?.addEventListener('click', () => {
+      lockOrdering = false;
+      state = freshDeadlock();
+      render();
+    });
+    container.querySelector('#dl-mode-safe')?.addEventListener('click', () => {
+      lockOrdering = true;
+      state = freshDeadlock();
+      render();
+    });
+    container.querySelector('#dl-step-t1')?.addEventListener('click', () => advance('T1'));
+    container.querySelector('#dl-step-t2')?.addEventListener('click', () => advance('T2'));
+    container.querySelector('#dl-reset')?.addEventListener('click', () => {
+      state = freshDeadlock();
+      render();
+    });
+  }
+
+  render();
+}
+
+/* ============================================================================
+   10. URL Lifecycle (DNS -> TCP 3-Way Handshake -> TLS -> HTTP) Stepper
+   ============================================================================ */
+function mountTcpHandshakeVisualizer(container) {
+  const STAGES = [
+    {
+      name: '1. DNS Resolution',
+      dir: 'דפדפן ⇄ שרת DNS',
+      layer: 'UDP / Port 53',
+      rtt: '+15 ms',
+      detail:
+        'הדפדפן בודק מטמון מקומי, ואז שואל Resolver מהי כתובת ה-IP של הדומיין (למשל 93.184.216.34).',
+    },
+    {
+      name: '2. TCP SYN',
+      dir: 'דפדפן ⟶ שרת',
+      layer: 'TCP (L4) · 3-Way Handshake (1/3)',
+      rtt: '+10 ms',
+      detail: 'הדפדפן שולח בקשת פתיחת חיבור עם מספר רצף ראשוני (SEQ = x) לפורט 443.',
+    },
+    {
+      name: '3. TCP SYN-ACK',
+      dir: 'שרת ⟶ דפדפן',
+      layer: 'TCP (L4) · 3-Way Handshake (2/3)',
+      rtt: '+10 ms',
+      detail: 'השרת מאשר את קבלת ה-SYN (ACK = x+1) ושולח מספר רצף משלו (SEQ = y).',
+    },
+    {
+      name: '4. TCP ACK',
+      dir: 'דפדפן ⟶ שרת',
+      layer: 'TCP (L4) · חיבור מבוסס!',
+      rtt: '+0 ms (נשלח עם TLS)',
+      detail: 'הדפדפן מאשר (ACK = y+1) — כעת קיים ערוץ TCP דו-כיווני ואמין.',
+    },
+    {
+      name: '5. TLS 1.3 Handshake',
+      dir: 'דפדפן ⇄ שרת',
+      layer: 'HTTPS / קריפטוגרפיה',
+      rtt: '+20 ms (1 RTT)',
+      detail:
+        'אימות תעודת השרת (CA) והחלפת מפתחות (ECDHE) ליצירת מפתח סימטרי זמני (AES) מהיר להצפנת כל התעבורה.',
+    },
+    {
+      name: '6. HTTP GET & 200 OK',
+      dir: 'דפדפן ⇄ שרת',
+      layer: 'HTTP/2 או HTTP/3 (L7)',
+      rtt: '+25 ms',
+      detail:
+        'הבקשה נשלחת מוצפנת, השרת מחזיר HTML/CSS/JS, והדפדפן בונה DOM + CSSOM ומצייר את העמוד על המסך!',
+    },
+  ];
+
+  let idx = 0;
+
+  function render() {
+    const cur = STAGES[idx];
+    container.innerHTML = `
+      <div class="viz-card">
+        <div class="viz-header">
+          <div class="viz-title-wrap">
+            ${icon('lab', 'icon icon-sm')}
+            <div>
+              <h4 class="viz-title">מסע בקשת HTTPS מהקלדת URL ועד טעינת העמוד</h4>
+              <p class="viz-subtitle">עבור צעד-אחר-צעד על שכבות הרשת שכל מראיין מצפה לשמוע בסדר הנכון</p>
+            </div>
+          </div>
+          <span class="badge-pill is-accent mono">${idx + 1} / ${STAGES.length}</span>
+        </div>
+
+        <div class="viz-tabs">
+          ${STAGES.map(
+            (s, i) => `
+            <button type="button" class="viz-tab ${i === idx ? 'active' : ''}" data-tcp-step="${i}">
+              ${i + 1}. ${s.name.split('. ')[1]}
+            </button>
+          `
+          ).join('')}
+        </div>
+
+        <div class="viz-stats-grid">
+          <div class="viz-stat is-highlight">
+            <span class="viz-stat-label">כיוון חבילות</span>
+            <strong class="viz-stat-small">${cur.dir}</strong>
+          </div>
+          <div class="viz-stat">
+            <span class="viz-stat-label">שכבה / פרוטוקול</span>
+            <strong class="viz-stat-small mono" dir="ltr">${cur.layer}</strong>
+          </div>
+          <div class="viz-stat">
+            <span class="viz-stat-label">עלות השהיה טיפוסית</span>
+            <strong class="viz-stat-small mono" dir="ltr">${cur.rtt}</strong>
+          </div>
+        </div>
+
+        <p class="viz-status-banner">${cur.detail}</p>
+
+        <div class="viz-actions">
+          <button type="button" class="btn btn-subtle btn-sm" id="tcp-prev" ${idx === 0 ? 'disabled' : ''}>שלב קודם</button>
+          <button type="button" class="btn btn-primary btn-sm" id="tcp-next" ${idx === STAGES.length - 1 ? 'disabled' : ''}>שלב הבא</button>
+        </div>
+      </div>
+    `;
+
+    container.querySelectorAll('[data-tcp-step]').forEach((b) => {
+      b.addEventListener('click', () => {
+        idx = Number(b.dataset.tcpStep);
+        render();
+      });
+    });
+    container.querySelector('#tcp-prev')?.addEventListener('click', () => {
+      idx = Math.max(0, idx - 1);
+      render();
+    });
+    container.querySelector('#tcp-next')?.addEventListener('click', () => {
+      idx = Math.min(STAGES.length - 1, idx + 1);
       render();
     });
   }

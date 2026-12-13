@@ -171,6 +171,7 @@ class Store {
     if (this.state.freeExplore || levelId === 1) return true;
     const levelDef = LEVELS.find((l) => l.id === levelId);
     if (!levelDef) return false;
+    if (!levelDef.requiredPrevSolved) return true;
     const prevSolved = this.getSolvedCountForLevel(levelId - 1, questions);
     return prevSolved >= levelDef.requiredPrevSolved;
   }
@@ -301,10 +302,10 @@ class Store {
     for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
 
     const n = questions.length;
-    const maskBytes = Math.ceil(n / 8);
-    if (buf[0] !== 3 || buf.length < 7 + maskBytes * 2) {
+    if (buf[0] !== 3 || buf.length < 9 || (buf.length - 7) % 2 !== 0) {
       throw new Error('מבנה קוד ההמשך אינו תקין.');
     }
+    const tokenMaskBytes = (buf.length - 7) / 2;
 
     this.state.freeExplore = Boolean(buf[1] & 1);
     const lastIdx = buf[2];
@@ -324,12 +325,14 @@ class Store {
     }
     this.state.activityDates = Array.from(dateSet).sort().slice(-365);
 
-    const solvedBits = buf.slice(7, 7 + maskBytes);
-    const reviewBits = buf.slice(7 + maskBytes, 7 + maskBytes * 2);
+    const solvedBits = buf.slice(7, 7 + tokenMaskBytes);
+    const reviewBits = buf.slice(7 + tokenMaskBytes, 7 + tokenMaskBytes * 2);
     let syncedCount = 0;
     questions.forEach((q, idx) => {
-      const isSolved = Boolean(solvedBits[idx >> 3] & (1 << (idx & 7)));
-      const isReview = Boolean(reviewBits[idx >> 3] & (1 << (idx & 7)));
+      const byteIdx = idx >> 3;
+      if (byteIdx >= tokenMaskBytes) return;
+      const isSolved = Boolean(solvedBits[byteIdx] & (1 << (idx & 7)));
+      const isReview = Boolean(reviewBits[byteIdx] & (1 << (idx & 7)));
       if (isSolved || isReview) {
         const prev = this.getQuestionProgress(q.id);
         this.state.progress[q.id] = {

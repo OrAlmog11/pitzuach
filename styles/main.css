@@ -3231,3 +3231,63 @@ textarea:focus-visible {
     align-items: center;
   }
 }
+
+
+/* Track Switcher (Thinking 100 vs Software Engineering 30) */
+.track-switcher {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.track-card-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border-subtle);
+  background: var(--bg-surface);
+  text-align: right;
+  transition: all 0.18s var(--ease);
+}
+
+.track-card-btn:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.track-card-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: var(--shadow-sm);
+}
+
+.track-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.track-card-head strong {
+  font-family: var(--font-serif);
+  font-size: 1.12rem;
+  color: var(--text-primary);
+}
+
+.track-card-desc {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+@media (min-width: 768px) {
+  .track-switcher {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .level-rail.is-se-rail {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

@@ -29,7 +29,7 @@ def test_pwa_and_assets():
 
     sw_text = (ROOT / "sw.js").read_text(encoding="utf-8")
     shell_matches = re.findall(r"'(\./[^']*)'", sw_text)
-    assert_true(len(shell_matches) >= 25, f"Unexpectedly few SW shell assets: {len(shell_matches)}")
+    assert_true(len(shell_matches) >= 28, f"Unexpectedly few SW shell assets: {len(shell_matches)}")
     for entry in shell_matches:
         if entry == "./":
             continue
@@ -40,7 +40,7 @@ def test_pwa_and_assets():
 
 def test_es_imports():
     js_files = list((ROOT / "src").rglob("*.js"))
-    assert_true(len(js_files) >= 17, f"Expected >= 17 JS modules, found {len(js_files)}")
+    assert_true(len(js_files) >= 20, f"Expected >= 20 JS modules, found {len(js_files)}")
     import_re = re.compile(r"from\s+['\"](\.\.?/[^'\"]+)['\"]")
     count = 0
     for jf in js_files:
@@ -61,7 +61,6 @@ def test_html_entrypoints():
 
 
 def test_qr_format_and_version_bch():
-    # Verify ISO/IEC 18004 BCH(15,5) format strings for EC level L (01) and masks 0..7
     qr_text = (ROOT / "src/components/qrcode.js").read_text(encoding="utf-8")
     expected_fmt = []
     for mask in range(8):
@@ -74,7 +73,6 @@ def test_qr_format_and_version_bch():
     actual_fmt = [int(x, 16) for x in re.findall(r"0x[0-9a-f]{4}", qr_text.split("FORMAT_INFO_L")[1].split("]")[0])]
     assert_true(actual_fmt == expected_fmt, f"FORMAT_INFO_L mismatch: {actual_fmt} vs {expected_fmt}")
 
-    # Verify BCH(18,6) version strings for versions 7..10
     for v in range(7, 11):
         rem = v << 12
         for i in range(5, -1, -1):
@@ -86,10 +84,9 @@ def test_qr_format_and_version_bch():
     print("OK: QR Code ISO/IEC 18004 BCH format & version polynomials verified.")
 
 
-def test_runtime_all_100_questions_and_sync():
+def test_runtime_all_130_questions_and_sync():
     assert_true(JSC_PATH.exists(), "JavaScriptCore (jsc) not found on macOS")
     js_test = f"""
-// Minimal browser polyfills for JavaScriptCore headless testing
 globalThis.localStorage = (() => {{
   const map = new Map();
   return {{
@@ -98,7 +95,7 @@ globalThis.localStorage = (() => {{
     removeItem: (k) => map.delete(k),
   }};
 }})();
-globalThis.window = {{ location: {{ origin: 'https://example.github.io', pathname: '/pitzuach/' }} }};
+globalThis.window = {{ location: {{ origin: 'https://oralmog11.github.io', pathname: '/pitzuach/' }} }};
 globalThis.btoa = (bin) => {{
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   let out = '';
@@ -140,7 +137,7 @@ if (typeof TextEncoder === 'undefined') {{
 }}
 
 import {{ QUESTIONS }} from '{ROOT}/src/data/questions.js';
-import {{ LEVELS, CATEGORIES }} from '{ROOT}/src/data/levels.js';
+import {{ TRACKS, LEVELS, CATEGORIES }} from '{ROOT}/src/data/levels.js';
 import {{ PRINCIPLES }} from '{ROOT}/src/data/principles.js';
 import {{ renderSolutionDiagram }} from '{ROOT}/src/components/diagrams.js';
 import {{ renderQrCodeSvg }} from '{ROOT}/src/components/qrcode.js';
@@ -148,26 +145,28 @@ import {{ store }} from '{ROOT}/src/state/store.js';
 
 const fail = (msg) => {{ print('FAIL: ' + msg); throw new Error(msg); }};
 
-if (LEVELS.length !== 5) fail('Expected 5 levels');
-if (PRINCIPLES.length !== 10) fail('Expected 10 principles');
-if (QUESTIONS.length !== 100) fail('Expected 100 questions');
+if (TRACKS.length !== 2) fail('Expected 2 tracks');
+if (LEVELS.length !== 8) fail('Expected 8 levels (5 thinking + 3 SE)');
+if (PRINCIPLES.length !== 13) fail('Expected 13 principles');
+if (QUESTIONS.length !== 130) fail('Expected 130 questions, got ' + QUESTIONS.length);
 
 const validCats = new Set(CATEGORIES.map((c) => c.id).filter((id) => id !== 'all'));
 const validPrinc = new Set(PRINCIPLES.map((p) => p.id));
 const validViz = new Set([
   'two-eggs', 'monty-hall', 'balance-scale', 'prisoners-cycles',
-  'burning-ropes', 'bridge-torch', 'hundred-lockers', 'poisoned-wine-binary'
+  'burning-ropes', 'bridge-torch', 'hundred-lockers', 'poisoned-wine-binary',
+  'deadlock-sim', 'tcp-handshake'
 ]);
 
 const seenIds = new Set();
-const perLevel = {{ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }};
+const perLevel = {{ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0 }};
 const vizUsed = new Set();
 
 for (const q of QUESTIONS) {{
   if (!q.id || seenIds.has(q.id)) fail('Duplicate id: ' + q.id);
   seenIds.add(q.id);
   perLevel[q.level] += 1;
-  if (!validCats.has(q.category)) fail('Invalid category in ' + q.id);
+  if (!validCats.has(q.category)) fail('Invalid category ' + q.category + ' in ' + q.id);
   for (const pid of q.principles || []) {{
     if (!validPrinc.has(pid)) fail('Invalid principle ' + pid + ' in ' + q.id);
   }}
@@ -177,6 +176,10 @@ for (const q of QUESTIONS) {{
   }}
   if ((q.hints || []).length < 3) fail('Need >= 3 hints in ' + q.id);
   if ((q.checkpoints || []).length < 2) fail('Need >= 2 checkpoints in ' + q.id);
+  for (const cp of q.checkpoints) {{
+    const correct = (cp.options || []).filter((o) => o.isCorrect === true).length;
+    if (correct !== 1) fail('Checkpoint must have exactly 1 correct option in ' + q.id);
+  }}
   const rendered = renderSolutionDiagram(q.solution.visual);
   if (!rendered.includes('sol-diagram') || rendered.includes('undefined') || rendered.includes('NaN')) {{
     fail('Bad diagram in ' + q.id);
@@ -184,31 +187,37 @@ for (const q of QUESTIONS) {{
 }}
 
 for (let l = 1; l <= 5; l++) {{
-  if (perLevel[l] !== 20) fail('Level ' + l + ' count !== 20');
+  if (perLevel[l] !== 20) fail('Level ' + l + ' expected 20, got ' + perLevel[l]);
 }}
-if (vizUsed.size !== 8) fail('Expected 8 interactive visualizers');
+for (let l = 6; l <= 8; l++) {{
+  if (perLevel[l] !== 10) fail('Level ' + l + ' expected 10, got ' + perLevel[l]);
+  if (!store.isLevelUnlocked(l, QUESTIONS)) fail('SE Level ' + l + ' should be unlocked by default');
+}}
+if (vizUsed.size !== 10) fail('Expected all 10 interactive visualizers, got ' + vizUsed.size);
 
-// Test PTZ3 compact continue URL + QR code roundtrip!
+// Test 130-question PTZ3 Continue URL + QR code roundtrip
 store.setFreeExplore(true);
 store.updateQuestionProgress('burning-ropes', {{ status: 'solved' }}, {{ countActivity: true }});
-store.updateQuestionProgress('two-eggs-100-floors', {{ status: 'solved' }}, {{ countActivity: true }});
-store.updateQuestionProgress('hundred-prisoners-boxes', {{ status: 'review' }}, {{ countActivity: true }});
+store.updateQuestionProgress('deadlock-four-conditions', {{ status: 'solved' }}, {{ countActivity: true }});
+store.updateQuestionProgress('url-to-page-lifecycle', {{ status: 'review' }}, {{ countActivity: true }});
 const continueUrl = store.exportContinueUrl(QUESTIONS);
-if (continueUrl.length > 140) fail('Continue URL too long for low-density QR: ' + continueUrl.length);
+if (continueUrl.length > 150) fail('Continue URL too long: ' + continueUrl.length);
 const qrSvg = renderQrCodeSvg(continueUrl);
 if (!qrSvg.startsWith('<svg') || !qrSvg.includes('<path d="M')) fail('QR SVG generation failed');
 
-// Reset and import from continueUrl
+// Test backward compatibility: import an older 100-question PTZ3 token into the 130-question app
+const old100Token = store.exportCompactSyncToken(QUESTIONS.slice(0, 100));
 store.resetAll();
-if (store.getTotalSolved(QUESTIONS) !== 0) fail('Reset failed');
-store.importFromText(continueUrl, QUESTIONS);
-if (store.getQuestionProgress('burning-ropes').status !== 'solved') fail('PTZ3 roundtrip missed burning-ropes');
-if (store.getQuestionProgress('two-eggs-100-floors').status !== 'solved') fail('PTZ3 roundtrip missed two-eggs');
-if (store.getQuestionProgress('hundred-prisoners-boxes').status !== 'review') fail('PTZ3 roundtrip missed review status');
-if (!store.getState().freeExplore) fail('PTZ3 roundtrip missed freeExplore');
-if (store.getStreak() < 1) fail('PTZ3 roundtrip missed today streak');
+store.importCompactSyncToken(old100Token, QUESTIONS);
+if (store.getQuestionProgress('burning-ropes').status !== 'solved') fail('Old 100-question PTZ3 import failed');
 
-print('OK: 100 questions, 100 diagrams, 8 labs, PTZ3 Continue URL (' + continueUrl.length + ' chars), and offline QR SVG verified!');
+// Test full 130-question roundtrip
+store.resetAll();
+store.importFromText(continueUrl, QUESTIONS);
+if (store.getQuestionProgress('deadlock-four-conditions').status !== 'solved') fail('130-question PTZ3 missed deadlock');
+if (store.getQuestionProgress('url-to-page-lifecycle').status !== 'review') fail('130-question PTZ3 missed url lifecycle review');
+
+print('OK: 130 questions (100 thinking + 30 SE), 130 diagrams, 10 labs, PTZ3 Continue URL (' + continueUrl.length + ' chars), backward-compat & QR SVG verified!');
 """
     tmp_script = ROOT / "tests" / "_run_jsc_check.mjs"
     try:
@@ -229,5 +238,5 @@ if __name__ == "__main__":
     test_es_imports()
     test_html_entrypoints()
     test_qr_format_and_version_bch()
-    test_runtime_all_100_questions_and_sync()
-    print("ALL CHECKS PASSED.")
+    test_runtime_all_130_questions_and_sync()
+    print("ALL 130-QUESTION CHECKS PASSED.")

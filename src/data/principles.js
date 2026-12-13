@@ -109,6 +109,39 @@ export const PRINCIPLES = [
     example:
       'במקום לנחש מספר, מפרקים: אוכלוסייה ← משקי בית ← אחוז בעלי פסנתר ← תדירות כיוון בשנה ← כמות עבודה לכוונן.',
   },
+  {
+    id: 'concurrency-safety',
+    title: 'בטיחות במקביליות ומניעת קיפאון',
+    english: 'Concurrency & Synchronization',
+    summary:
+      'ברגע ששני תהליכונים (Threads) נוגעים בזיכרון משותף, סדר הפקודות אינו מובטח. חייבים לזהות קטעים קריטיים, להבטיח אטומיות ולמנוע תלות מעגלית במנעולים.',
+    whenToUse:
+      'בשאלות מערכות הפעלה, מרוצי נתונים (Race Conditions), Deadlocks, שרתים מרובי-בקשות ותורים משותפים.',
+    example:
+      'אכיפת סדר נעילה קבוע (Lock Ordering: תמיד מנעול A לפני מנעול B) שוברת את תנאי המעגל ומונעת Deadlock.',
+  },
+  {
+    id: 'memory-abstraction',
+    title: 'מבט מתחת למכסה המנוע (זיכרון וחומרה)',
+    english: 'Memory Layout & Locality',
+    summary:
+      'שורת קוד פשוטה מסתירה מאחוריה הקצאות Stack/Heap, שורות מטמון (Cache Lines), טבלאות דפים ו-vtables. הבנת פריסת הזיכרון מסבירה ביצועים ובאגים.',
+    whenToUse:
+      'בשאלות C/C++, מערכות הפעלה, זיכרון וירטואלי, אופטימיזציית ביצועים ואינדקסים בבסיסי נתונים.',
+    example:
+      'סריקת מטריצה לפי שורות מנצלת Spatial Locality בשורות המטמון של המעבד ורצה מהר בהרבה מסריקה לפי עמודות.',
+  },
+  {
+    id: 'defense-in-depth',
+    title: 'הגנה בשכבות והפרדת סמכויות',
+    english: 'Defense in Depth & Protocol Layering',
+    summary:
+      'מערכות אמינות ומאובטחות מפרידות שכבות (רשת, הצפנה, אימות, שאילתות) ולא סומכות על קלט חיצוני או על שכבת הגנה בודדת.',
+    whenToUse:
+      'בשאלות רשתות תקשורת, קריפטוגרפיה, אימות משתמשים ואבטחת מידע (SQLi, XSS, CSRF, TLS).',
+    example:
+      'הפרדה מוחלטת בין פקודת SQL לקלט המשתמש (Prepared Statements) מנטרלת SQL Injection מהשורש.',
+  },
 ];
 
 export function getPrincipleById(id) {
